@@ -354,13 +354,13 @@ def _rows(req, flt):
     order = data.sort_model_to_sql(req.get("sortModel"))
     start = int(req.get("startRow") or 0)
     end = int(req.get("endRow") or (start + ui.BLOCK))
-    df = data.q(f"""
-        SELECT * FROM {view} WHERE {where}
-        ORDER BY {order} LIMIT {max(end - start, 1)} OFFSET {start}
-    """)
+    # Counted first because the count picks the query plan (see data.plays_block); it is
+    # lru-cached, so the grid's later blocks of the same selection pay nothing for it.
+    total = data.count_rows(view, where)
+    df = data.plays_block(view, where, order, max(end - start, 1), start, total)
     # Only the two halves that survive the page: the block bounds are a scroll
     # position and would make the export a scroll position too.
-    return ({"rowData": data.records(df), "rowCount": data.count_rows(view, where)},
+    return ({"rowData": data.records(df), "rowCount": total},
             {"filterModel": req.get("filterModel") or {},
              "sortModel": req.get("sortModel") or []})
 

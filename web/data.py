@@ -673,6 +673,42 @@ def count_rows(view_name: str, where: str) -> int:
     return int(scalar(f"SELECT count(*) FROM {view_name} WHERE {where}") or 0)
 
 
+# Above this many matching rows, plays_block sorts the keys alone and fetches the full
+# rows afterwards. Measured on the box 2026-11-28 (first block of 120, warm):
+#   cfb offense, 1,614,765 rows: whole rows 1.7 s, keys first 0.7 s
+#   cfb kicks,     261,496 rows: whole rows 0.5 s, keys first 0.24 s
+#   cfb offense,   117,841 rows: whole rows 0.25 s, keys first 0.34 s  <- slower here
+# so the crossover sits between 120k and 260k.
+LATE_MAT_ROWS = 200_000
+
+
+def plays_block(view_name: str, where: str, order: str, limit: int, offset: int,
+                total: int) -> pd.DataFrame:
+    """One block of the infinite grid: rows offset..offset+limit of the selection.
+
+    The views are wide -- dozens of columns, several computed per row -- and a plain
+    `SELECT * ... ORDER BY ... LIMIT 120` makes DuckDB read and compute every one of them
+    for every matching row only to keep 120. On a large selection it is cheaper to sort
+    just the sort keys and play_uid, then fetch the full rows for the play_uids that
+    survive. The outer ORDER BY is the same clause, and sort_model_to_sql always ends it
+    in play_uid, so the two plans return identical rows in identical order.
+
+    On a small selection the second pass costs more than it saves, hence `total`
+    (the cached count_rows the caller already needs) choosing the plan.
+    """
+    if total <= LATE_MAT_ROWS:
+        return q(f"SELECT * FROM {view_name} WHERE {where} "
+                 f"ORDER BY {order} LIMIT {limit} OFFSET {offset}")
+    return q(f"""
+        WITH keys AS (
+            SELECT play_uid FROM {view_name} WHERE {where}
+            ORDER BY {order} LIMIT {limit} OFFSET {offset}
+        )
+        SELECT v.* FROM {view_name} v SEMI JOIN keys USING (play_uid)
+        ORDER BY {order}
+    """)
+
+
 # --------------------------------------------------------------------------- option lists
 @functools.lru_cache(maxsize=8)
 def snapshot_meta(league_key: str | None = None) -> dict:
@@ -698,6 +734,21 @@ def season_bounds() -> tuple[int, int]:
     lo, hi = con().cursor().sql(
         "SELECT min(season), max(season) FROM cfb.season_status").fetchone()
     return int(lo), int(hi)
+
+
+@functools.lru_cache(maxsize=1)
+def default_season() -> int:
+    """The season the explorer opens on: the latest one that BOTH leagues have.
+
+    Opening on every season made the first grid block sort the whole corpus (1.6M
+    college offensive plays, ~1.7 s); one season is ~120k rows and ~0.25 s. It is the
+    latest season common to both corpora, not season_bounds()'s max, because the
+    college season kicks off a week or two before the NFL's: for those days the NFL
+    file has no row for the new season yet, and a default built on college's calendar
+    would open the NFL explorer on an empty grid.
+    """
+    return int(min(scalar(f"SELECT max(season) FROM {lg}.season_status")
+                   for lg in LEAGUES))
 
 
 @functools.lru_cache(maxsize=8)

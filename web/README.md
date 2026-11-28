@@ -180,6 +180,25 @@ store holding a season range with nothing on screen saying so on a profile page.
 **above** the `dcc.Loading` that wraps the page, not inside it, so a route change does not
 blink the control out from under a reader who is dragging it.
 
+**It opens on one season, not all of them (2026-11-28).** The default was every season,
+which made the first thing a new visitor asked for the most expensive query the app has:
+the plays grid's first block sorted all 1.6M college offensive plays to keep 120 (~1.7 s on
+the box, before the browser drew anything). `data.default_season()` is now the slider's
+value and Reset's: the latest season **both** leagues hold, so the NFL explorer cannot open
+on an empty grid in the week or two when college has kicked off and the NFL has not. One
+season is ~120k rows and ~0.25 s. Consequences to know: Reset now means "back to how the
+page opened", so its link appears once the slider is widened; the export note still lists
+the single season as a filter, because it is one; and the player and team profiles inherit
+it like every other sidebar filter, so a profile reached from the default view shows that
+season until the slider is widened.
+
+Widening it still works, and is cheaper than it was: `data.plays_block` sorts only the sort
+keys and `play_uid` on selections over `LATE_MAT_ROWS` (200k) and fetches the full rows for
+the 120 that survive. All seasons of college offense went from 1.7 s to 0.7 s per block.
+Below the threshold the extra pass costs more than it saves, so it uses the plain query.
+The two plans returned identical rows in 108 compared blocks (every lens and league, four
+sorts, a header filter, offsets 0/120/6000).
+
 **Weeks sits directly under it, one size down (added 2026-10-15),** because the two are
 read together: "week 6 of 2026" is one question asked with two sliders. Its marks are the
 regular-season weeks of the league on screen (1–16 college, 1–18 NFL, read from

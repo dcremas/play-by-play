@@ -45,6 +45,7 @@ server = app.server
 NAVBAR = {"width": 320, "breakpoint": "sm", "collapsed": {"mobile": True}}
 
 S0, S1 = data.season_bounds()
+SD = data.default_season()      # the slider opens on this one season; see data.default_season
 D0, D1 = data.dist_bounds()
 WPOST = data.last_week(league.DEFAULT) + 1      # the week slider's `Post` mark, at load
 META = data.snapshot_meta()
@@ -408,7 +409,7 @@ def season_band():
                 dmc.Text(id="lbl-seasons", className="st-season-readout"),
             ]),
             dmc.RangeSlider(
-                id="f-seasons", min=S0, max=S1, step=1, value=[S0, S1], minRange=0,
+                id="f-seasons", min=S0, max=S1, step=1, value=[SD, SD], minRange=0,
                 size="md", className="st-season-slider",
                 marks=[{"value": s, "label": str(s)} for s in range(S0, S1 + 1)],
             ),
@@ -774,8 +775,14 @@ _FILTER_INPUTS = [
 
 # Reset values, by filter name. Built as a table rather than a positional list so
 # adding a facet cannot silently shift what Reset puts in the one beside it.
+#
+# Seasons resets to the opening view (one season, SD), not to every season: Reset means
+# "back to how the page opened". _IDLE is built from this table, so the Reset link is
+# hidden on that one-season default and appears once the slider is widened. The export
+# note (export._idle) deliberately still treats only the full range as idle, because it
+# describes what the file is filtered on, and one season is a filter.
 _RESET = {
-    "seasons": [S0, S1], "teams": [], "players": [], "outcomes": [], "opponents": [],
+    "seasons": [SD, SD], "teams": [], "players": [], "outcomes": [], "opponents": [],
     "conferences": [], "season_types": [], "fbs_only": False, "conf_game": "any",
     "qtrs": [], "score_states": [], "downs": [], "zones": [], "dist": [D0, D1],
     "clutch_only": False, "surfaces": [], "divisions": [], "neutral": "any",
