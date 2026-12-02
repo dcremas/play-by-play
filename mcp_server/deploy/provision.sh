@@ -215,10 +215,9 @@ if [[ -d /opt/pbp-explorer ]]; then
         echo "   /etc/pbp-explorer/app.env exists -- left untouched"
     else
         cat > /etc/pbp-explorer/app.env <<'EOT'
-# Google AI Studio key for Gemini. NO DATABASE CREDENTIAL BELONGS IN THIS FILE -- the app
-# reaches data only through the MCP servers on the loopback.
-PBPX_API_KEY=
-# Claude API key (platform.claude.com), read only when PBPX_MODEL is claude-*.
+# Claude API key (platform.claude.com), for PBPX_MODEL's claude-* model. NO DATABASE
+# CREDENTIAL BELONGS IN THIS FILE -- the app reaches data only through the MCP servers on
+# the loopback.
 ANTHROPIC_API_KEY=
 # Any other provider's key goes here too, e.g. OPENAI_API_KEY= -- the full list is in
 # explorer/.env.example and explorer/llm.py.
@@ -227,7 +226,7 @@ ANTHROPIC_API_KEY=
 #PBPX_MODEL=claude-sonnet-5-5
 # Spend caps. Tighter than the development defaults: this endpoint is public. nginx cannot
 # enforce them -- see explorer/budget.py.
-PBPX_MODEL=gemini-3.8-flash
+PBPX_MODEL=claude-haiku-5-5
 # Showcase limits (2026-12-02): 3 questions a visit, 10 a day across all visitors,
 # the token cap as a backstop.
 PBPX_MAX_SESSION_QUESTIONS=3
