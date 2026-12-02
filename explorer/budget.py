@@ -39,6 +39,11 @@ STATE_PATH = Path(
 
 MAX_QUESTIONS_PER_SESSION = int(os.environ.get("PBPX_MAX_SESSION_QUESTIONS", "12"))
 MAX_TOKENS_PER_DAY = int(os.environ.get("PBPX_MAX_DAILY_TOKENS", "2000000"))
+# Questions a day across every visitor, counted in the same ledger; 0 means no daily
+# question cap (the token cap still applies). Added 2026-12-02 so the public showcase
+# costs cents a day: the box runs 10. Checked before a question runs, like the token
+# cap, so simultaneous questions can overshoot it by the number answered at once.
+MAX_QUESTIONS_PER_DAY = int(os.environ.get("PBPX_MAX_DAILY_QUESTIONS", "0"))
 
 # Hard stop on the agent's tool-calling loop. An agent retrying a failing query is the
 # expensive failure mode and a question COUNT cannot see it -- one question can be twenty
@@ -104,14 +109,20 @@ def status() -> dict:
     try:
         state = _with_ledger(lambda s: s)
         used = int(state.get("tokens", 0))
+        asked = int(state.get("questions", 0))
         return {"date": state.get("date"), "tokens_used": used,
                 "tokens_limit": MAX_TOKENS_PER_DAY,
                 "remaining": max(0, MAX_TOKENS_PER_DAY - used),
-                "questions_today": int(state.get("questions", 0)), "healthy": True}
+                "questions_today": asked, "questions_limit": MAX_QUESTIONS_PER_DAY,
+                # None when there is no daily question cap.
+                "questions_left": (max(0, MAX_QUESTIONS_PER_DAY - asked)
+                                   if MAX_QUESTIONS_PER_DAY else None),
+                "healthy": True}
     except Exception as exc:  # noqa: BLE001 - must not take the page down
         return {"date": _today(), "tokens_used": MAX_TOKENS_PER_DAY,
                 "tokens_limit": MAX_TOKENS_PER_DAY, "remaining": 0,
-                "questions_today": 0, "healthy": False, "error": str(exc)}
+                "questions_today": 0, "questions_limit": MAX_QUESTIONS_PER_DAY,
+                "questions_left": 0, "healthy": False, "error": str(exc)}
 
 
 def check_can_spend(session_questions: int) -> None:
@@ -139,6 +150,12 @@ def check_can_spend(session_questions: int) -> None:
             "This demo has reached its daily usage budget and will reset at 00:00 UTC. "
             "The warehouse and both MCP servers are unaffected -- only the language model "
             "is paused."
+        )
+    if MAX_QUESTIONS_PER_DAY and int(state.get("questions", 0)) >= MAX_QUESTIONS_PER_DAY:
+        raise BudgetExceeded(
+            f"This demo has answered its {MAX_QUESTIONS_PER_DAY} questions for today and "
+            "will reset at 00:00 UTC. The warehouse and both MCP servers are unaffected -- "
+            "only the language model is paused."
         )
 
 

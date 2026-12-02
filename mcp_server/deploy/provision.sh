@@ -227,8 +227,12 @@ ANTHROPIC_API_KEY=
 #PBPX_MODEL=claude-sonnet-5-5
 # Spend caps. Tighter than the development defaults: this endpoint is public. nginx cannot
 # enforce them -- see explorer/budget.py.
-PBPX_MAX_SESSION_QUESTIONS=10
-PBPX_MAX_DAILY_TOKENS=1500000
+PBPX_MODEL=gemini-3.8-flash
+# Showcase limits (2026-12-02): 3 questions a visit, 10 a day across all visitors,
+# the token cap as a backstop.
+PBPX_MAX_SESSION_QUESTIONS=3
+PBPX_MAX_DAILY_QUESTIONS=10
+PBPX_MAX_DAILY_TOKENS=1000000
 EOT
         echo "   /etc/pbp-explorer/app.env CREATED EMPTY -- fill in the key for PBPX_MODEL's provider"
     fi

@@ -151,8 +151,13 @@ c = corpus.resolve(st.session_state.corpus)
 status = budget.status()
 left_q = max(0, budget.MAX_QUESTIONS_PER_SESSION - st.session_state.asked)
 remaining_pct = status["remaining"] / max(status["tokens_limit"], 1) * 100
+if status.get("questions_left") is not None:  # a daily question cap is set
+    left_q = min(left_q, status["questions_left"])
+    remaining_pct = min(remaining_pct,
+                        status["questions_left"] / max(status["questions_limit"], 1) * 100)
+day_done = status["remaining"] <= 0 or status.get("questions_left") == 0
 paused = agent.model_status()
-can_ask = status.get("healthy") and status["remaining"] > 0 and left_q > 0 and not paused
+can_ask = status.get("healthy") and not day_done and left_q > 0 and not paused
 
 _UNAVAILABLE = {
     "billing": ("<b>Answers are paused.</b> The language model behind this page is out of "
@@ -194,6 +199,9 @@ with st.container(key="card-ask"):
             elif not status.get("healthy"):
                 st.html('<span class="pp-status" data-state="paused">Usage ledger '
                         'unreadable — questions paused</span>', width="content")
+            elif day_done:
+                st.html('<span class="pp-status" data-state="paused">Today\'s questions '
+                        'are used up — back at 00:00 UTC</span>', width="content")
             else:
                 st.html(f'<span class="pp-status"><b>{left_q}</b> questions left · '
                         f'<b>{remaining_pct:.0f}%</b> of today\'s model budget</span>',
@@ -562,8 +570,10 @@ estate.footer(
     "Answers are written by a language model and can "
     "be wrong even when the query runs; the SQL is shown under every answer so you can "
     "check it. Each visit gets "
-    f"{budget.MAX_QUESTIONS_PER_SESSION} questions, and the page shares a daily model "
-    "budget that resets at 00:00 UTC.",
+    f"{budget.MAX_QUESTIONS_PER_SESSION} questions, and the page shares "
+    + (f"{budget.MAX_QUESTIONS_PER_DAY} questions a day across all visitors, "
+       if budget.MAX_QUESTIONS_PER_DAY else "a daily model budget, ")
+    + "which resets at 00:00 UTC.",
     model=agent.MODEL_FAMILY,
 )
 # Last of all: shows the page, which static/first-paint.css hides until the script is done.
